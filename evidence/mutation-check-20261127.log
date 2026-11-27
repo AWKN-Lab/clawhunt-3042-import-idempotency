@@ -1,0 +1,423 @@
+importer sha256 before: db88b970b544933fc498d62a186ea7317e85a7700890e412554e2cbcf5d07673
+=== PHASE A: 原代码全量 pytest ===
+...................                                                      [100%]
+19 passed in 45.88s
+PHASE A exit=0
+=== PHASE B: 变异代码（删文件级重复拦截）跑 test_ac1_file_level.py ===
+FF..                                                                     [100%]
+=================================== FAILURES ===================================
+___________ test_duplicate_upload_returns_409_with_original_batch_id ___________
+
+self = <sqlalchemy.engine.base.Connection object at 0x75a08f2bbbf0>
+dialect = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x75a08f43dbe0>
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x75a08f2ba330>
+statement = <sqlalchemy.dialects.sqlite.base.SQLiteCompiler object at 0x75a08f607e00>
+parameters = [('member_csv', 'members.csv', 'd6dccf7b2dbdb0f3450e66fcabae8551bce08fdccd05f8378104a2ac0e3e6112', 'committed', 0, None, ...)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Unpack[TupleAny]]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        evt_handled: bool = False
+        try:
+            if self._has_events or self.engine._has_events:
+                for fn in self.dispatch.before_cursor_execute:
+                    str_statement, effective_parameters = fn(
+                        self,
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                        context.executemany,
+                    )
+    
+            if self._echo:
+                self._log_info(str_statement)
+    
+                stats = context._get_cache_stats()
+    
+                self._log_parameters(
+                    effective_parameters, stats, ismulti=context.executemany
+                )
+    
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1977: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x75a08f43dbe0>
+cursor = <sqlite3.Cursor object at 0x75a08f2cd740>
+statement = 'INSERT INTO import_batch (source_type, file_name, file_sha256, status, force, force_reason, id, org_id, site_id, created_at, created_by, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+parameters = ('member_csv', 'members.csv', 'd6dccf7b2dbdb0f3450e66fcabae8551bce08fdccd05f8378104a2ac0e3e6112', 'committed', 0, None, ...)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x75a08f2ba330>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlite3.IntegrityError: UNIQUE constraint failed: import_batch.org_id, import_batch.source_type, import_batch.file_sha256
+
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/default.py:1192: IntegrityError
+
+The above exception was the direct cause of the following exception:
+
+session = <sqlalchemy.orm.session.Session object at 0x75a08f43eb70>
+
+    def test_duplicate_upload_returns_409_with_original_batch_id(session):
+        first = _import(session)
+        with pytest.raises(FileAlreadyImportedError) as excinfo:
+>           _import(session)
+
+tests/test_ac1_file_level.py:35: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_ac1_file_level.py:20: in _import
+    return import_rows(
+src/importer.py:185: in import_rows
+    session.flush()  # 取 batch.id，供登记表 last_batch_id 引用。
+    ^^^^^^^^^^^^^^^
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4626: in flush
+    self._flush(objects)
+<sqlalchemy generated warned() wrapper for sqlalchemy.orm.session.Session._flush>:2: in _flush
+    return target(fn, self, objects=objects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/util/deprecations.py:281: in warned
+    return fn(*args, **kwargs)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4769: in _flush
+    with util.safe_reraise():
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/util/langhelpers.py:166: in __exit__
+    raise exc_value.with_traceback(exc_tb)
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4730: in _flush
+    flush_context.execute()
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/unitofwork.py:467: in execute
+    rec.execute(self)
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/unitofwork.py:643: in execute
+    util.preloaded.orm_persistence._save_obj(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/persistence.py:92: in _save_obj
+    _emit_insert_statements(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/persistence.py:1250: in _emit_insert_statements
+    result = connection.execute(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1494: in execute
+    return meth(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/sql/elements.py:534: in _execute_on_connection
+    return connection._execute_clauseelement(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1714: in _execute_clauseelement
+    ret = self._execute_context(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1868: in _execute_context
+    return self._exec_single_context(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1996: in _exec_single_context
+    self._handle_dbapi_exception(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:2351: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1977: in _exec_single_context
+    self.dialect.do_execute(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x75a08f43dbe0>
+cursor = <sqlite3.Cursor object at 0x75a08f2cd740>
+statement = 'INSERT INTO import_batch (source_type, file_name, file_sha256, status, force, force_reason, id, org_id, site_id, created_at, created_by, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+parameters = ('member_csv', 'members.csv', 'd6dccf7b2dbdb0f3450e66fcabae8551bce08fdccd05f8378104a2ac0e3e6112', 'committed', 0, None, ...)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x75a08f2ba330>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: import_batch.org_id, import_batch.source_type, import_batch.file_sha256
+E       [SQL: INSERT INTO import_batch (source_type, file_name, file_sha256, status, force, force_reason, id, org_id, site_id, created_at, created_by, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)]
+E       [parameters: ('member_csv', 'members.csv', 'd6dccf7b2dbdb0f3450e66fcabae8551bce08fdccd05f8378104a2ac0e3e6112', 'committed', 0, None, 'd4dbc7a134664048bb5c38f4c34aae8d', '11111111111141118111111111111111', '33333333333343338333333333333333', '2026-11-27 09:50:33.741395', 'importer', '2026-11-27 09:50:33.741399', None)]
+E       (Background on this error at: https://sqlalche.me/e/21/gkpj)
+
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/default.py:1192: IntegrityError
+_____________________ test_duplicate_upload_writes_nothing _____________________
+
+self = <sqlalchemy.engine.base.Connection object at 0x75a08f33e030>
+dialect = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x75a08f2f5dc0>
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x75a08f33ff20>
+statement = <sqlalchemy.dialects.sqlite.base.SQLiteCompiler object at 0x75a08f33cec0>
+parameters = [('member_csv', 'members.csv', 'd6dccf7b2dbdb0f3450e66fcabae8551bce08fdccd05f8378104a2ac0e3e6112', 'committed', 0, None, ...)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Unpack[TupleAny]]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        evt_handled: bool = False
+        try:
+            if self._has_events or self.engine._has_events:
+                for fn in self.dispatch.before_cursor_execute:
+                    str_statement, effective_parameters = fn(
+                        self,
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                        context.executemany,
+                    )
+    
+            if self._echo:
+                self._log_info(str_statement)
+    
+                stats = context._get_cache_stats()
+    
+                self._log_parameters(
+                    effective_parameters, stats, ismulti=context.executemany
+                )
+    
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1977: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x75a08f2f5dc0>
+cursor = <sqlite3.Cursor object at 0x75a08e57a340>
+statement = 'INSERT INTO import_batch (source_type, file_name, file_sha256, status, force, force_reason, id, org_id, site_id, created_at, created_by, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+parameters = ('member_csv', 'members.csv', 'd6dccf7b2dbdb0f3450e66fcabae8551bce08fdccd05f8378104a2ac0e3e6112', 'committed', 0, None, ...)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x75a08f33ff20>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlite3.IntegrityError: UNIQUE constraint failed: import_batch.org_id, import_batch.source_type, import_batch.file_sha256
+
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/default.py:1192: IntegrityError
+
+The above exception was the direct cause of the following exception:
+
+session = <sqlalchemy.orm.session.Session object at 0x75a08f2f6e40>
+
+    def test_duplicate_upload_writes_nothing(session):
+        _import(session)
+        members_before = session.query(MemberRecord).count()
+        refs_before = len(list_refs(session, ORG_A, SOURCE_TYPE))
+        batches_before = session.query(ImportBatch).count()
+        with pytest.raises(FileAlreadyImportedError):
+>           _import(session)
+
+tests/test_ac1_file_level.py:49: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_ac1_file_level.py:20: in _import
+    return import_rows(
+src/importer.py:185: in import_rows
+    session.flush()  # 取 batch.id，供登记表 last_batch_id 引用。
+    ^^^^^^^^^^^^^^^
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4626: in flush
+    self._flush(objects)
+<sqlalchemy generated warned() wrapper for sqlalchemy.orm.session.Session._flush>:2: in _flush
+    return target(fn, self, objects=objects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/util/deprecations.py:281: in warned
+    return fn(*args, **kwargs)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4769: in _flush
+    with util.safe_reraise():
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/util/langhelpers.py:166: in __exit__
+    raise exc_value.with_traceback(exc_tb)
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/session.py:4730: in _flush
+    flush_context.execute()
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/unitofwork.py:467: in execute
+    rec.execute(self)
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/unitofwork.py:643: in execute
+    util.preloaded.orm_persistence._save_obj(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/persistence.py:92: in _save_obj
+    _emit_insert_statements(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/orm/persistence.py:1250: in _emit_insert_statements
+    result = connection.execute(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1494: in execute
+    return meth(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/sql/elements.py:534: in _execute_on_connection
+    return connection._execute_clauseelement(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1714: in _execute_clauseelement
+    ret = self._execute_context(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1868: in _execute_context
+    return self._exec_single_context(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1996: in _exec_single_context
+    self._handle_dbapi_exception(
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:2351: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/base.py:1977: in _exec_single_context
+    self.dialect.do_execute(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <sqlalchemy.dialects.sqlite.pysqlite.SQLiteDialect_pysqlite object at 0x75a08f2f5dc0>
+cursor = <sqlite3.Cursor object at 0x75a08e57a340>
+statement = 'INSERT INTO import_batch (source_type, file_name, file_sha256, status, force, force_reason, id, org_id, site_id, created_at, created_by, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+parameters = ('member_csv', 'members.csv', 'd6dccf7b2dbdb0f3450e66fcabae8551bce08fdccd05f8378104a2ac0e3e6112', 'committed', 0, None, ...)
+context = <sqlalchemy.dialects.sqlite.base.SQLiteExecutionContext object at 0x75a08f33ff20>
+
+    def do_execute(self, cursor, statement, parameters, context=None):
+>       cursor.execute(statement, parameters)
+E       sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: import_batch.org_id, import_batch.source_type, import_batch.file_sha256
+E       [SQL: INSERT INTO import_batch (source_type, file_name, file_sha256, status, force, force_reason, id, org_id, site_id, created_at, created_by, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)]
+E       [parameters: ('member_csv', 'members.csv', 'd6dccf7b2dbdb0f3450e66fcabae8551bce08fdccd05f8378104a2ac0e3e6112', 'committed', 0, None, 'a4c7bd7faf754c319994f6a5ed4c4f72', '11111111111141118111111111111111', '33333333333343338333333333333333', '2026-11-27 09:50:36.242998', 'importer', '2026-11-27 09:50:36.243001', None)]
+E       (Background on this error at: https://sqlalche.me/e/21/gkpj)
+
+/home/hatch/workspace/goals/20/hidden_files/bid-optimize-20261127/3042-build/.venv/lib/python3.12/site-packages/sqlalchemy/engine/default.py:1192: IntegrityError
+=========================== short test summary info ============================
+FAILED tests/test_ac1_file_level.py::test_duplicate_upload_returns_409_with_original_batch_id
+FAILED tests/test_ac1_file_level.py::test_duplicate_upload_writes_nothing - s...
+2 failed, 2 passed in 9.15s
+PHASE B exit=1
+importer sha256 after: db88b970b544933fc498d62a186ea7317e85a7700890e412554e2cbcf5d07673
+importer unchanged: True
+=== PHASE C: 恢复原代码，全量 pytest ===
+...................                                                      [100%]
+19 passed in 33.62s
+PHASE C exit=0
+MUTATION CHECK: PASS
